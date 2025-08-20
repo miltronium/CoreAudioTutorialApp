@@ -1,0 +1,239 @@
+# Xcode
+#
+# gitignore contributors: remember to update Global/Xcode.gitignore, Objective-C.gitignore & Swift.gitignore
+
+## User settings
+xcuserdata/
+
+## Xcode 8 and earlier compatibility
+*.xcscmblueprint
+*.xccheckout
+
+## Build generated
+build/
+DerivedData/
+*.moved-aside
+*.pbxuser
+!default.pbxuser
+*.mode1v3
+!default.mode1v3
+*.mode2v3
+!default.mode2v3
+*.perspectivev3
+!default.perspectivev3
+
+## Obj-C/Swift specific
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+## Playgrounds
+timeline.xctimeline
+playground.xcworkspace
+
+# Swift Package Manager
+#
+# Add this line if you want to avoid checking in source code from Swift Package Manager dependencies.
+# Packages/
+# Package.pins
+# Package.resolved
+.build/
+.swiftpm/
+
+# CocoaPods
+#
+# We recommend against adding the Pods directory to your .gitignore. However
+# you should judge for yourself, the pros and cons are mentioned at:
+# https://guides.cocoapods.org/using/using-cocoapods.html#should-i-check-the-pods-directory-into-source-control
+#
+Pods/
+#
+# Add this line if you want to avoid checking in source code from the Xcode workspace
+# *.xcworkspace
+
+# Carthage
+#
+# Add this line if you want to avoid checking in source code from Carthage dependencies.
+# Carthage/Checkouts
+
+Carthage/Build/
+
+# Accio dependency management
+Dependencies/
+.accio/
+
+# fastlane
+#
+# It is recommended to not store the screenshots in the git repo.
+# Instead, use fastlane to re-generate the screenshots whenever they are needed.
+# For more information about the recommended setup visit:
+# https://docs.fastlane.tools/best-practices/source-control/#source-control
+
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/**/*.png
+fastlane/test_output
+
+# Code Injection
+#
+# After new code Injection tools there's a generated folder /iOSInjectionProject
+# https://github.com/johnno1962/injectionforxcode
+
+iOSInjectionProject/
+
+## Various settings
+*.xcodeproj/*
+!*.xcodeproj/project.pbxproj
+!*.xcodeproj/xcshareddata/
+!*.xcworkspace/contents.xcworkspacedata
+/*.gcno
+**/xcshareddata/WorkspaceSettings.xcsettings
+
+## Other
+*.moved-aside
+*.xcuserstate
+.DS_Store
+.AppleDouble
+.LSOverride
+.Trashes
+.Spotlight-V100
+.DocumentRevisions-V100
+.TemporaryItems
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+.AppleDB
+.AppleDesktop
+Network Trash Folder
+Temporary Items
+.apdisk
+
+## AppCode
+.idea/
+
+## VSCode
+.vscode/
+
+## Backup files
+*.~
+*~.nib
+
+## Archives
+*.zip
+*.tar.gz
+*.rar
+
+## Sensitive Configuration Files
+# Remove the # below if you have configuration files with sensitive data
+# Config.xcconfig
+# Secrets.plist
+# GoogleService-Info.plist
+# Configuration/*.xcconfig
+
+## API Keys and Secrets
+*.env
+.env.*
+secrets.json
+APIKeys.swift
+Secrets.swift
+
+## Temporary files
+*.tmp
+*.temp
+*.log
+*.bak
+
+## Test coverage
+*.gcda
+*.gcno
+*.gcov
+xcov_report/
+coverage/
+*.lcov
+
+## Instruments
+*.trace
+
+## Jazzy documentation
+docs/
+build/
+undocumented.json
+
+## SwiftLint
+.swiftlint-report.html
+
+## Custom build outputs
+Products/
+Output/
+Binaries/
+
+## Node modules (if using React Native or web technologies)
+node_modules/
+
+## Ruby (if using Ruby tools like CocoaPods or fastlane)
+*.gem
+*.rbc
+/.config
+/coverage/
+/InstalledFiles
+/pkg/
+/spec/reports/
+/spec/examples.txt
+/test/tmp/
+/test/version_tmp/
+/tmp/
+.bundle/
+vendor/bundle
+Gemfile.lock
+
+## Python (if using Python scripts)
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+
+## Certificates and Provisioning Profiles (be careful with these)
+# Usually you want to keep these in version control for CI/CD
+# Uncomment if you want to ignore them
+# *.p12
+# *.mobileprovision
+# *.cer
+
+## Firebase
+GoogleService-Info.plist
+google-services.json
+firebase-debug.log
+.firebase/
+
+## Realm
+*.realm
+*.realm.lock
+*.realm.note
+
+## Core Data generated files
+*.momd
+*.mom
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+## Other IDE files
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings/
+
+## macOS Finder
+Icon?
+._*
+Thumbs.db
+
+## Builds for App Store submission
+*.app
+*.app.dSYM.zip
+ITSAppUsesNonExemptEncryption.key
