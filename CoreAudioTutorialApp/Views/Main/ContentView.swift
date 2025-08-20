@@ -4,13 +4,6 @@
 //
 //  Created by milTron Southern on 8/19/25.
 //
-//
-//  ContentView.swift
-//  CoreAudioTutorialApp
-//
-//  Created by milTron Southern on 8/19/25.
-//
-//
 //  ContentView.swift
 //  CoreAudioTutorialApp
 //
@@ -26,40 +19,128 @@ struct ContentView: View {
     @EnvironmentObject var appState: AppState
     
     @State private var showingNewChapterSheet = false
+    @State private var showingChapterNavigation = false
+    @State private var sidebarSelection: SidebarItem? = .chapters
+    
+    enum SidebarItem: String, CaseIterable {
+        case chapters = "Chapters"
+        case overview = "Chapter Overview"
+        case progress = "Progress"
+        case resources = "Resources"
+        
+        var icon: String {
+            switch self {
+            case .chapters: return "book.closed"
+            case .overview: return "book.pages.fill"
+            case .progress: return "chart.line.uptrend.xyaxis"
+            case .resources: return "folder"
+            }
+        }
+    }
     
     var body: some View {
         NavigationSplitView {
-            // Sidebar - Chapter List (using real-time data)
-            ChapterSidebarView(
-                chapters: dataSyncManager.chapters,
-                selectedChapter: $appState.selectedChapter,
-                showingNewChapterSheet: $showingNewChapterSheet
-            )
-            .refreshable {
-                await dataSyncManager.refreshAllData()
+            // Sidebar with multiple sections
+            List(selection: $sidebarSelection) {
+                Section("Navigation") {
+                    ForEach(SidebarItem.allCases, id: \.self) { item in
+                        Label(item.rawValue, systemImage: item.icon)
+                            .tag(item)
+                    }
+                }
+                
+                // Chapter List Section (always visible)
+                Section("Quick Access - Chapters") {
+                    ForEach(dataSyncManager.chapters.sorted { $0.chapterNumber < $1.chapterNumber }) { chapter in
+                        Button(action: {
+                            appState.selectedChapter = chapter
+                            sidebarSelection = .chapters
+                        }) {
+                            HStack {
+                                Text("Ch \(chapter.chapterNumber)")
+                                    .font(.caption)
+                                    .frame(width: 30)
+                                Text(chapter.title)
+                                    .lineLimit(1)
+                                Spacer()
+                                if chapter.isCompleted {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.caption)
+                                        .foregroundColor(.green)
+                                }
+                            }
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                    
+                    Button(action: { showingNewChapterSheet = true }) {
+                        Label("Add Chapter", systemImage: "plus.circle")
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+            }
+            .navigationTitle("Tutorial")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Add Chapter", systemImage: "plus") {
+                        showingNewChapterSheet = true
+                    }
+                }
             }
         } content: {
-            // Middle Panel - Session List
-            if let chapter = appState.selectedChapter {
-                SessionListView(
-                    chapter: chapter,
-                    selectedSession: $appState.selectedSession
-                )
-                .id(chapter.id) // Force refresh when chapter changes
+            // Middle Panel - Changes based on sidebar selection
+            if let selection = sidebarSelection {
+                switch selection {
+                case .chapters:
+                    // Original chapter/session view
+                    if let chapter = appState.selectedChapter {
+                        SessionListView(
+                            chapter: chapter,
+                            selectedSession: $appState.selectedSession
+                        )
+                        .id(chapter.id)
+                    } else {
+                        // Chapter list view when no chapter selected
+                        ChapterListContentView(
+                            chapters: dataSyncManager.chapters,
+                            selectedChapter: $appState.selectedChapter
+                        )
+                    }
+                    
+                case .overview:
+                    // Chapter navigation grid view
+                    ChapterNavigationView()
+                        .environmentObject(dataSyncManager)
+                        .environmentObject(appState)
+                    
+                case .progress:
+                    ProgressDashboardView()
+                        .environmentObject(appState)
+                        .environmentObject(dataSyncManager)
+                    
+                case .resources:
+                    ResourcesView()
+                }
             } else {
                 ContentUnavailableView(
-                    "Select a Chapter",
-                    systemImage: "book.closed",
-                    description: Text("Choose a chapter from the sidebar to view sessions")
+                    "Select an Option",
+                    systemImage: "sidebar.left",
+                    description: Text("Choose from the sidebar")
                 )
             }
         } detail: {
             // Detail Panel - Session Content
-            if let session = appState.selectedSession {
-                SessionDetailView(session: session)
-                    .id(session.id) // Force refresh when session changes
+            if sidebarSelection == .chapters {
+                if let session = appState.selectedSession {
+                    SessionDetailView(session: session)
+                        .id(session.id)
+                } else {
+                    WelcomeView()
+                }
             } else {
-                WelcomeView()
+                // Empty detail for other selections
+                Text("Detail View")
+                    .foregroundColor(.secondary)
             }
         }
         .sheet(isPresented: $showingNewChapterSheet) {
@@ -69,9 +150,7 @@ struct ContentView: View {
         .task {
             await setupInitialDataIfNeeded()
         }
-        // Observe data changes
         .onReceive(dataSyncManager.$lastUpdate) { _ in
-            // Force UI refresh when data updates
             appState.triggerRefresh()
         }
     }
