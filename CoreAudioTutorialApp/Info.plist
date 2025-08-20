@@ -17,6 +17,8 @@
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER).exampledocument</string>
 		</dict>
 	</array>
+	<key>UIBackgroundModes</key>
+	<array/>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict>
