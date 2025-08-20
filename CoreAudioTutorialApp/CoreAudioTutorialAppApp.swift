@@ -1,9 +1,3 @@
-//
-//  CoreAudioTutorialAppApp.swift
-//  CoreAudioTutorialApp
-//
-//  Created by milTron Southern on 8/19/25.
-//
 import SwiftUI
 import SwiftData
 
@@ -19,7 +13,8 @@ struct CoreAudioTutorialAppApp: App {
             LearningSession.self,
             DocumentNote.self,
             CodeSnippet.self,
-            ProgressMetrics.self
+            ProgressMetrics.self,
+            TutorialFile.self
         ], isAutosaveEnabled: true, isUndoEnabled: true)
     }
 }

@@ -1,11 +1,12 @@
-//
-//  SessionViews.swift
-//  CoreAudioTutorialApp
-//
-//  Created by milTron Southern on 8/19/25.
-//
 import SwiftUI
 import SwiftData
+import UniformTypeIdentifiers
+
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 // MARK: - Session List View
 struct SessionListView: View {
@@ -61,6 +62,285 @@ struct SessionListView: View {
         }
         
         try? modelContext.save()
+    }
+}
+
+// MARK: - File Upload View
+struct FileUploadView: View {
+    let session: LearningSession
+    
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+    
+    @State private var fileDescription = ""
+    @State private var tags = ""
+    @State private var showingFilePicker = false
+    @State private var pastedContent = ""
+    @State private var pasteTitle = ""
+    @State private var pasteType = "text"
+    
+    var body: some View {
+        VStack(spacing: 0) {
+            // Header
+            HStack {
+                Text("Add Files & Content")
+                    .font(.headline)
+                    .fontWeight(.semibold)
+                
+                Spacer()
+                
+                Button("Done") {
+                    dismiss()
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            .padding()
+            .background(Color.gray.opacity(0.1))
+            
+            ScrollView {
+                VStack(spacing: 20) {
+                    // File Picker Section
+                    VStack(spacing: 15) {
+                        Text("Upload Files")
+                            .font(.headline)
+                        
+                        VStack(spacing: 15) {
+                            Image(systemName: "doc.badge.plus")
+                                .font(.system(size: 50))
+                                .foregroundColor(.secondary)
+                            
+                            VStack(spacing: 5) {
+                                Text("Choose Files to Upload")
+                                    .font(.title3)
+                                    .fontWeight(.medium)
+                                
+                                Text("Audio files, code, PDFs, images, text files")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            
+                            Button("Choose Files") {
+                                showingFilePicker = true
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 200)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(Color.gray.opacity(0.05))
+                                .stroke(Color.gray.opacity(0.3), lineWidth: 2)
+                                .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [5]))
+                        )
+                    }
+                    
+                    Divider()
+                    
+                    // Paste Content Area
+                    VStack(spacing: 15) {
+                        Text("Paste Content")
+                            .font(.headline)
+                        
+                        VStack(spacing: 12) {
+                            TextField("Content Title", text: $pasteTitle)
+                                .textFieldStyle(.roundedBorder)
+                            
+                            HStack {
+                                Text("Type:")
+                                Picker("Content Type", selection: $pasteType) {
+                                    Text("Text/Notes").tag("text")
+                                    Text("Code").tag("code")
+                                    Text("URL/Link").tag("url")
+                                }
+                                .pickerStyle(.segmented)
+                            }
+                            
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text("Content")
+                                        .font(.subheadline)
+                                        .fontWeight(.medium)
+                                    
+                                    Spacer()
+                                    
+                                    Button("Paste") {
+                                        pastedContent = getClipboardContent()
+                                    }
+                                    .font(.caption)
+                                    .foregroundColor(.blue)
+                                }
+                                
+                                TextEditor(text: $pastedContent)
+                                    .font(.system(.body, design: pasteType == "code" ? .monospaced : .default))
+                                    .frame(minHeight: 150)
+                                    .padding(8)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 8)
+                                            .fill(Color.gray.opacity(0.05))
+                                            .stroke(Color.gray.opacity(0.3), lineWidth: 1)
+                                    )
+                            }
+                            
+                            Button("Save Content") {
+                                savePastedContent()
+                            }
+                            .disabled(pasteTitle.isEmpty || pastedContent.isEmpty)
+                            .buttonStyle(.borderedProminent)
+                        }
+                    }
+                    
+                    // File metadata section
+                    VStack(spacing: 12) {
+                        Text("File Information (Optional)")
+                            .font(.subheadline)
+                            .fontWeight(.medium)
+                        
+                        TextField("Description", text: $fileDescription, axis: .vertical)
+                            .textFieldStyle(.roundedBorder)
+                            .lineLimit(2...4)
+                        
+                        TextField("Tags (comma separated)", text: $tags)
+                            .textFieldStyle(.roundedBorder)
+                    }
+                }
+                .padding()
+            }
+        }
+        .frame(minWidth: 600, minHeight: 500)
+        #if os(macOS)
+        .frame(idealWidth: 700, idealHeight: 600)
+        #endif
+        .fileImporter(
+            isPresented: $showingFilePicker,
+            allowedContentTypes: [.item],
+            allowsMultipleSelection: true
+        ) { result in
+            handleFileSelection(result)
+        }
+    }
+    
+    private func handleFileSelection(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            for url in urls {
+                saveFile(from: url)
+            }
+        case .failure(let error):
+            print("File selection failed: \(error)")
+        }
+    }
+    
+    private func saveFile(from url: URL) {
+        guard url.startAccessingSecurityScopedResource() else { return }
+        defer { url.stopAccessingSecurityScopedResource() }
+        
+        let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let tutorialFilesPath = documentsPath.appendingPathComponent("TutorialFiles")
+        
+        // Create directory if it doesn't exist
+        try? FileManager.default.createDirectory(at: tutorialFilesPath, withIntermediateDirectories: true)
+        
+        let fileName = "\(UUID().uuidString)_\(url.lastPathComponent)"
+        let destinationURL = tutorialFilesPath.appendingPathComponent(fileName)
+        
+        do {
+            try FileManager.default.copyItem(at: url, to: destinationURL)
+            
+            let fileSize = try FileManager.default.attributesOfItem(atPath: destinationURL.path)[.size] as? Int64 ?? 0
+            let fileType = determineFileType(from: url)
+            
+            let tutorialFile = TutorialFile(
+                fileName: fileName,
+                originalFileName: url.lastPathComponent,
+                fileType: fileType,
+                filePath: "TutorialFiles/\(fileName)",
+                fileSize: fileSize
+            )
+            
+            tutorialFile.session = session
+            tutorialFile.fileDescription = fileDescription
+            
+            // Parse tags
+            let tagArray = tags.split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+            tutorialFile.tags = tagArray
+            
+            modelContext.insert(tutorialFile)
+            try modelContext.save()
+            
+            print("File saved: \(url.lastPathComponent)")
+            
+        } catch {
+            print("Failed to save file: \(error)")
+        }
+    }
+    
+    private func savePastedContent() {
+        let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let tutorialFilesPath = documentsPath.appendingPathComponent("TutorialFiles")
+        
+        // Create directory if it doesn't exist
+        try? FileManager.default.createDirectory(at: tutorialFilesPath, withIntermediateDirectories: true)
+        
+        let fileName = "\(UUID().uuidString)_\(pasteTitle.replacingOccurrences(of: " ", with: "_")).\(pasteType == "code" ? "txt" : "md")"
+        let destinationURL = tutorialFilesPath.appendingPathComponent(fileName)
+        
+        do {
+            try pastedContent.write(to: destinationURL, atomically: true, encoding: .utf8)
+            
+            let fileSize = try FileManager.default.attributesOfItem(atPath: destinationURL.path)[.size] as? Int64 ?? 0
+            
+            let tutorialFile = TutorialFile(
+                fileName: fileName,
+                originalFileName: pasteTitle,
+                fileType: pasteType,
+                filePath: "TutorialFiles/\(fileName)",
+                fileSize: fileSize
+            )
+            
+            tutorialFile.session = session
+            tutorialFile.fileDescription = "Pasted content: \(pasteType)"
+            
+            modelContext.insert(tutorialFile)
+            try modelContext.save()
+            
+            // Clear fields
+            pasteTitle = ""
+            pastedContent = ""
+            
+            print("Pasted content saved as file")
+            
+        } catch {
+            print("Failed to save pasted content: \(error)")
+        }
+    }
+    
+    private func determineFileType(from url: URL) -> String {
+        let pathExtension = url.pathExtension.lowercased()
+        
+        switch pathExtension {
+        case "wav", "mp3", "aiff", "m4a", "flac", "ogg":
+            return "audio"
+        case "c", "cpp", "cc", "cxx", "h", "hpp", "m", "mm", "swift", "py", "js", "ts":
+            return "code"
+        case "pdf":
+            return "pdf"
+        case "jpg", "jpeg", "png", "gif", "bmp", "tiff":
+            return "image"
+        case "txt", "md", "rtf":
+            return "text"
+        default:
+            return "unknown"
+        }
+    }
+    
+    private func getClipboardContent() -> String {
+        #if os(macOS)
+        return NSPasteboard.general.string(forType: .string) ?? ""
+        #else
+        return UIPasteboard.general.string ?? ""
+        #endif
     }
 }
 
@@ -126,6 +406,7 @@ struct SessionDetailView: View {
     
     @State private var showingNotesSheet = false
     @State private var showingCodeSheet = false
+    @State private var showingFileSheet = false
     
     var body: some View {
         ScrollView {
@@ -184,6 +465,14 @@ struct SessionDetailView: View {
                     }
                     
                     ActionButton(
+                        title: "Upload Files",
+                        icon: "doc.badge.plus",
+                        color: .purple
+                    ) {
+                        showingFileSheet = true
+                    }
+                    
+                    ActionButton(
                         title: "View Progress",
                         icon: "chart.line.uptrend.xyaxis",
                         color: .orange
@@ -215,6 +504,18 @@ struct SessionDetailView: View {
                         }
                     }
                 }
+                
+                // Files Section
+                if !session.files.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Files & Resources")
+                            .font(.headline)
+                        
+                        ForEach(session.files) { file in
+                            FileCardView(file: file)
+                        }
+                    }
+                }
             }
             .padding()
         }
@@ -227,6 +528,9 @@ struct SessionDetailView: View {
         }
         .sheet(isPresented: $showingCodeSheet) {
             NewCodeSnippetView(session: session)
+        }
+        .sheet(isPresented: $showingFileSheet) {
+            FileUploadView(session: session)
         }
     }
     
@@ -619,6 +923,144 @@ struct NewNoteView: View {
         }
         
         dismiss()
+    }
+}
+
+// MARK: - File Card View
+struct FileCardView: View {
+    let file: TutorialFile
+    @Environment(\.modelContext) private var modelContext
+    
+    @State private var showingDeleteAlert = false
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(file.originalFileName)
+                        .fontWeight(.semibold)
+                        .lineLimit(2)
+                    
+                    Text("Added: \(file.createdDate.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                }
+                
+                Spacer()
+                
+                VStack(alignment: .trailing, spacing: 4) {
+                    HStack {
+                        Text(file.fileType.capitalized)
+                            .font(.caption)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(fileTypeColor.opacity(0.2))
+                            .cornerRadius(6)
+                        
+                        Button(action: openFile) {
+                            Image(systemName: "doc.text.magnifyingglass")
+                                .foregroundColor(.blue)
+                        }
+                        .buttonStyle(.plain)
+                        
+                        Button(action: { showingDeleteAlert = true }) {
+                            Image(systemName: "trash")
+                                .foregroundColor(.red)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    
+                    Text(formatFileSize(file.fileSize))
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                }
+            }
+            
+            if !file.fileDescription.isEmpty {
+                Text(file.fileDescription)
+                    .font(.caption)
+                    .foregroundColor(.primary)
+                    .lineLimit(2)
+            }
+            
+            if !file.tags.isEmpty {
+                HStack {
+                    ForEach(file.tags.prefix(4), id: \.self) { tag in
+                        Text("#\(tag)")
+                            .font(.caption)
+                            .foregroundColor(.blue)
+                    }
+                    if file.tags.count > 4 {
+                        Text("+\(file.tags.count - 4)")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+        }
+        .padding()
+        .background(Color.gray.opacity(0.05))
+        .cornerRadius(8)
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(fileTypeColor.opacity(0.3), lineWidth: 1)
+        )
+        .alert("Delete File", isPresented: $showingDeleteAlert) {
+            Button("Cancel", role: .cancel) { }
+            Button("Delete", role: .destructive) {
+                deleteFile()
+            }
+        } message: {
+            Text("Are you sure you want to delete '\(file.originalFileName)'? This action cannot be undone.")
+        }
+    }
+    
+    private var fileTypeColor: Color {
+        switch file.fileType {
+        case "audio": return .green
+        case "code": return .blue
+        case "pdf": return .red
+        case "image": return .purple
+        case "text": return .orange
+        default: return .gray
+        }
+    }
+    
+    private func formatFileSize(_ bytes: Int64) -> String {
+        let formatter = ByteCountFormatter()
+        formatter.allowedUnits = [.useKB, .useMB, .useGB]
+        formatter.countStyle = .file
+        return formatter.string(fromByteCount: bytes)
+    }
+    
+    private func openFile() {
+        let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let fileURL = documentsPath.appendingPathComponent(file.filePath)
+        
+        #if os(macOS)
+        NSWorkspace.shared.open(fileURL)
+        #else
+        // For iOS, you might want to present a document viewer
+        print("Open file: \(fileURL.path)")
+        #endif
+    }
+    
+    private func deleteFile() {
+        // Delete the actual file
+        let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let fileURL = documentsPath.appendingPathComponent(file.filePath)
+        
+        try? FileManager.default.removeItem(at: fileURL)
+        
+        // Delete from database
+        modelContext.delete(file)
+        
+        do {
+            try modelContext.save()
+            print("File deleted successfully")
+        } catch {
+            print("Failed to delete file: \(error)")
+        }
     }
 }
 

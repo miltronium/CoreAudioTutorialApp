@@ -3,8 +3,6 @@
 //  CoreAudioTutorialApp
 //
 //  Created by milTron Southern on 8/19/25.
-//
-
 import SwiftData
 import Foundation
 
@@ -55,6 +53,9 @@ final class TutorialChapter {
     @Relationship(deleteRule: .cascade, inverse: \DocumentNote.chapter)
     var notes: [DocumentNote] = []
     
+    @Relationship(deleteRule: .cascade, inverse: \TutorialFile.chapter)
+    var files: [TutorialFile] = []
+    
     init(chapterNumber: Int, title: String, estimatedHours: Double = 8.0) {
         self.id = UUID()
         self.chapterNumber = chapterNumber
@@ -85,6 +86,9 @@ final class LearningSession {
     @Relationship(deleteRule: .cascade, inverse: \CodeSnippet.session)
     var codeSnippets: [CodeSnippet] = []
     
+    @Relationship(deleteRule: .cascade, inverse: \TutorialFile.session)
+    var files: [TutorialFile] = []
+    
     init(sessionNumber: Int, title: String) {
         self.id = UUID()
         self.sessionNumber = sessionNumber
@@ -108,6 +112,7 @@ final class DocumentNote {
     var lastModifiedDate: Date
     var priority: Int = 0
     var noteType: String = "general"
+    var attachedFiles: [String] = []
     
     // Relationships
     var document: TutorialDocument?
@@ -120,6 +125,10 @@ final class DocumentNote {
         self.content = content
         self.noteType = noteType
         self.createdDate = Date()
+        self.lastModifiedDate = Date()
+    }
+    
+    func updateLastModified() {
         self.lastModifiedDate = Date()
     }
 }
@@ -150,6 +159,34 @@ final class CodeSnippet {
         self.codeDescription = codeDescription
         self.createdDate = Date()
         self.lastModifiedDate = Date()
+    }
+}
+
+// MARK: - File Management System
+@Model
+final class TutorialFile {
+    @Attribute(.unique) var id: UUID
+    var fileName: String
+    var originalFileName: String
+    var fileType: String // "audio", "code", "pdf", "image", "text"
+    var filePath: String // Relative path in Documents folder
+    var fileSize: Int64
+    var createdDate: Date
+    var tags: [String] = []
+    var fileDescription: String = ""
+    
+    // Relationships
+    var session: LearningSession?
+    var chapter: TutorialChapter?
+    
+    init(fileName: String, originalFileName: String, fileType: String, filePath: String, fileSize: Int64) {
+        self.id = UUID()
+        self.fileName = fileName
+        self.originalFileName = originalFileName
+        self.fileType = fileType
+        self.filePath = filePath
+        self.fileSize = fileSize
+        self.createdDate = Date()
     }
 }
 
