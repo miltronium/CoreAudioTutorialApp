@@ -4,34 +4,48 @@
 //
 //  Created by milTron Southern on 8/19/25.
 //
-
+//
+//  ContentView.swift
+//  CoreAudioTutorialApp
+//
+//  Created by milTron Southern on 8/19/25.
+//
+//
+//  ContentView.swift
+//  CoreAudioTutorialApp
+//
+//  Created by milTron Southern on 8/19/25.
+//
 
 import SwiftUI
 import SwiftData
 
 struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
-    @Query private var chapters: [TutorialChapter]
+    @EnvironmentObject var dataSyncManager: DataSyncManager
+    @EnvironmentObject var appState: AppState
     
-    @State private var selectedChapter: TutorialChapter?
-    @State private var selectedSession: LearningSession?
     @State private var showingNewChapterSheet = false
     
     var body: some View {
         NavigationSplitView {
-            // Sidebar - Chapter List
+            // Sidebar - Chapter List (using real-time data)
             ChapterSidebarView(
-                chapters: chapters,
-                selectedChapter: $selectedChapter,
+                chapters: dataSyncManager.chapters,
+                selectedChapter: $appState.selectedChapter,
                 showingNewChapterSheet: $showingNewChapterSheet
             )
+            .refreshable {
+                await dataSyncManager.refreshAllData()
+            }
         } content: {
             // Middle Panel - Session List
-            if let chapter = selectedChapter {
+            if let chapter = appState.selectedChapter {
                 SessionListView(
                     chapter: chapter,
-                    selectedSession: $selectedSession
+                    selectedSession: $appState.selectedSession
                 )
+                .id(chapter.id) // Force refresh when chapter changes
             } else {
                 ContentUnavailableView(
                     "Select a Chapter",
@@ -41,27 +55,36 @@ struct ContentView: View {
             }
         } detail: {
             // Detail Panel - Session Content
-            if let session = selectedSession {
+            if let session = appState.selectedSession {
                 SessionDetailView(session: session)
+                    .id(session.id) // Force refresh when session changes
             } else {
                 WelcomeView()
             }
         }
         .sheet(isPresented: $showingNewChapterSheet) {
             NewChapterView()
+                .environmentObject(dataSyncManager)
         }
-        .onAppear {
-            setupInitialData()
+        .task {
+            await setupInitialDataIfNeeded()
+        }
+        // Observe data changes
+        .onReceive(dataSyncManager.$lastUpdate) { _ in
+            // Force UI refresh when data updates
+            appState.triggerRefresh()
         }
     }
     
-    private func setupInitialData() {
-        if chapters.isEmpty {
-            createInitialChapters()
+    @MainActor
+    private func setupInitialDataIfNeeded() async {
+        if dataSyncManager.chapters.isEmpty {
+            await createInitialChapters()
         }
     }
     
-    private func createInitialChapters() {
+    @MainActor
+    private func createInitialChapters() async {
         let chapterData = [
             (1, "Introduction to Core Audio", 8.0),
             (2, "Audio Data Formats", 10.0),
@@ -83,10 +106,8 @@ struct ContentView: View {
                 title: title,
                 estimatedHours: hours
             )
-            modelContext.insert(chapter)
+            await dataSyncManager.addChapter(chapter)
         }
-        
-        try? modelContext.save()
     }
 }
 
@@ -136,17 +157,18 @@ struct ChapterRowView: View {
                 .font(.headline)
                 .lineLimit(2)
             
-            ProgressView(value: chapter.progressPercentage / 100)
+            // Fixed: Using progress directly (0.0 to 1.0 range)
+            ProgressView(value: chapter.progress)
                 .progressViewStyle(LinearProgressViewStyle())
             
             HStack {
-                Text("\(Int(chapter.progressPercentage))% complete")
+                Text("\(chapter.progressPercentage)% complete")
                     .font(.caption2)
                     .foregroundColor(.secondary)
                 
                 Spacer()
                 
-                Text("\(chapter.estimatedHours, specifier: "%.0f")h")
+                Text("\(Int(chapter.estimatedHours))h")
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }
@@ -161,7 +183,8 @@ struct WelcomeView: View {
         VStack(spacing: 20) {
             Image(systemName: "waveform.and.mic")
                 .font(.system(size: 80))
-                .foregroundColor(.blue)
+                .foregroundColor(.accentColor)
+                .symbolRenderingMode(.hierarchical)
             
             Text("CoreAudio + AI/ML Tutorial")
                 .font(.largeTitle)
@@ -171,22 +194,56 @@ struct WelcomeView: View {
                 .font(.title2)
                 .foregroundColor(.secondary)
             
-            VStack(alignment: .leading, spacing: 10) {
-                FeatureRow(icon: "c.circle", title: "C Programming", description: "System-level audio processing")
-                FeatureRow(icon: "plus.circle", title: "C++ Development", description: "High-performance audio engines")
-                FeatureRow(icon: "apple.logo", title: "Objective-C", description: "Apple framework integration")
-                FeatureRow(icon: "swift", title: "Swift", description: "Modern app development")
-                FeatureRow(icon: "paintbrush", title: "SwiftUI", description: "Declarative user interfaces")
-                FeatureRow(icon: "brain", title: "AI/ML Integration", description: "CoreML and TensorFlow")
+            VStack(alignment: .leading, spacing: 12) {
+                FeatureRow(
+                    icon: "c.circle.fill",
+                    title: "C Programming",
+                    description: "System-level audio processing",
+                    color: .blue
+                )
+                FeatureRow(
+                    icon: "plus.circle.fill",
+                    title: "C++ Development",
+                    description: "High-performance audio engines",
+                    color: .purple
+                )
+                FeatureRow(
+                    icon: "apple.logo",
+                    title: "Objective-C",
+                    description: "Apple framework integration",
+                    color: .gray
+                )
+                FeatureRow(
+                    icon: "swift",
+                    title: "Swift",
+                    description: "Modern app development",
+                    color: .orange
+                )
+                FeatureRow(
+                    icon: "uiwindow.split.2x1",
+                    title: "SwiftUI",
+                    description: "Declarative user interfaces",
+                    color: .pink
+                )
+                FeatureRow(
+                    icon: "brain",
+                    title: "AI/ML Integration",
+                    description: "CoreML and TensorFlow",
+                    color: .green
+                )
             }
             .padding()
-            .background(Color.gray.opacity(0.1))
-            .cornerRadius(10)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color(NSColor.controlBackgroundColor))
+            )
             
             Text("Select a chapter to begin your journey!")
                 .foregroundColor(.secondary)
+                .font(.callout)
         }
         .padding()
+        .frame(maxWidth: 600)
     }
 }
 
@@ -194,15 +251,18 @@ struct FeatureRow: View {
     let icon: String
     let title: String
     let description: String
+    let color: Color
     
     var body: some View {
-        HStack {
+        HStack(spacing: 12) {
             Image(systemName: icon)
-                .frame(width: 30)
-                .foregroundColor(.blue)
+                .font(.title2)
+                .frame(width: 32)
+                .foregroundColor(color)
             
-            VStack(alignment: .leading) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title)
+                    .font(.system(.body, design: .rounded))
                     .fontWeight(.semibold)
                 Text(description)
                     .font(.caption)
@@ -218,26 +278,61 @@ struct FeatureRow: View {
 struct NewChapterView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var dataSyncManager: DataSyncManager
     
     @State private var chapterNumber: String = ""
     @State private var title: String = ""
     @State private var estimatedHours: String = "8"
+    @State private var bookAlignment: String = ""
+    @State private var languageFocus: String = ""
+    @State private var aimlFocus: String = ""
+    
+    // For number formatting
+    private let numberFormatter: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.maximumFractionDigits = 1
+        return formatter
+    }()
     
     var body: some View {
         NavigationView {
             Form {
                 Section("Chapter Information") {
-                    TextField("Chapter Number", text: $chapterNumber)
-                        #if os(iOS)
-                        .keyboardType(.numberPad)
-                        #endif
+                    HStack {
+                        Text("Chapter Number")
+                        Spacer()
+                        TextField("Number", text: $chapterNumber)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 60)
+                            #if os(iOS)
+                            .keyboardType(.numberPad)
+                            #endif
+                    }
                     
                     TextField("Chapter Title", text: $title)
                     
-                    TextField("Estimated Hours", text: $estimatedHours)
-                        #if os(iOS)
-                        .keyboardType(.decimalPad)
-                        #endif
+                    HStack {
+                        Text("Estimated Hours")
+                        Spacer()
+                        TextField("Hours", text: $estimatedHours)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 60)
+                            #if os(iOS)
+                            .keyboardType(.decimalPad)
+                            #endif
+                    }
+                }
+                
+                Section("Additional Details") {
+                    TextField("Book Alignment", text: $bookAlignment)
+                        .help("Reference to 'Learning CoreAudio' book chapter")
+                    
+                    TextField("Language Focus", text: $languageFocus)
+                        .help("Primary programming language for this chapter")
+                    
+                    TextField("AI/ML Focus", text: $aimlFocus)
+                        .help("Machine learning concepts covered")
                 }
             }
             .navigationTitle("New Chapter")
@@ -253,26 +348,42 @@ struct NewChapterView: View {
                 
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Create") {
-                        createChapter()
+                        Task {
+                            await createChapter()
+                        }
                     }
                     .disabled(chapterNumber.isEmpty || title.isEmpty)
                 }
             }
         }
+        .frame(minWidth: 400, minHeight: 300)
     }
     
-    private func createChapter() {
+    private func createChapter() async {
         guard let number = Int(chapterNumber),
               let hours = Double(estimatedHours) else { return }
         
         let chapter = TutorialChapter(
             chapterNumber: number,
             title: title,
+            bookAlignment: bookAlignment,
+            languageFocus: languageFocus,
+            aimlFocus: aimlFocus,
             estimatedHours: hours
         )
         
-        modelContext.insert(chapter)
-        try? modelContext.save()
+        await dataSyncManager.addChapter(chapter)
         dismiss()
     }
+}
+
+// MARK: - Preview
+#Preview("Content View") {
+    ContentView()
+        .modelContainer(for: [
+            TutorialChapter.self,
+            LearningSession.self,
+            DocumentNote.self,
+            CodeSnippet.self
+        ], inMemory: true)
 }
