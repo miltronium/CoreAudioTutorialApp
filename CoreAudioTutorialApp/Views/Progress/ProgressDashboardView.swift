@@ -4,370 +4,624 @@
 //
 //  Created by milTron Southern on 8/20/25.
 //
-
-import Foundation
 import SwiftUI
-import SwiftData
+import Charts
 
-// MARK: - Progress Dashboard View
+// MARK: - Achievements Section (DEFINED FIRST)
+
+struct AchievementsSection: View {
+    @EnvironmentObject var appState: AppState
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Achievements")
+                .font(.headline)
+            
+            LazyVGrid(columns: [
+                GridItem(.flexible()),
+                GridItem(.flexible()),
+                GridItem(.flexible())
+            ], spacing: 12) {
+                ForEach(sampleAchievements) { achievement in
+                    AchievementBadge(achievement: achievement)
+                }
+            }
+        }
+    }
+    
+    private var sampleAchievements: [Achievement] {
+        [
+            Achievement(
+                title: "First Steps",
+                description: "Complete Chapter 1",
+                icon: "star.fill",
+                color: "yellow",
+                unlockedDate: appState.userProgress.completedChapters.contains(1) ? Date() : nil,
+                requirement: .completedChapters(1)
+            ),
+            Achievement(
+                title: "Audio Expert",
+                description: "Complete 5 chapters",
+                icon: "crown.fill",
+                color: "orange",
+                unlockedDate: appState.userProgress.completedChapters.count >= 5 ? Date() : nil,
+                requirement: .completedChapters(5)
+            ),
+            Achievement(
+                title: "Note Taker",
+                description: "Create 10 notes",
+                icon: "pencil.circle.fill",
+                color: "blue",
+                unlockedDate: (appState.favoriteItems.count + appState.recentItems.count) >= 10 ? Date() : nil,
+                requirement: .createdNotes(10)
+            )
+        ]
+    }
+}
+
+struct AchievementBadge: View {
+    let achievement: Achievement
+    
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: achievement.icon)
+                .font(.title2)
+                .foregroundColor(achievement.isUnlocked ? colorFromString(achievement.color) : .secondary)
+            
+            Text(achievement.title)
+                .font(.caption)
+                .fontWeight(.medium)
+                .foregroundColor(achievement.isUnlocked ? .primary : .secondary)
+            
+            Text(achievement.description)
+                .font(.caption2)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding()
+        .background(cardBackgroundColor)
+        .cornerRadius(8)
+        .opacity(achievement.isUnlocked ? 1.0 : 0.6)
+    }
+    
+    private func colorFromString(_ colorName: String) -> Color {
+        switch colorName.lowercased() {
+        case "yellow": return .yellow
+        case "orange": return .orange
+        case "blue": return .blue
+        case "green": return .green
+        case "red": return .red
+        case "purple": return .purple
+        default: return .blue
+        }
+    }
+    
+    private var cardBackgroundColor: Color {
+        #if canImport(UIKit)
+        return Color(UIColor.secondarySystemGroupedBackground)
+        #else
+        return Color(NSColor.controlBackgroundColor)
+        #endif
+    }
+}
+
+// MARK: - Study Streak Section (DEFINED SECOND)
+
+struct StudyStreakSection: View {
+    @EnvironmentObject var appState: AppState
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Study Streak")
+                .font(.headline)
+            
+            HStack {
+                VStack(alignment: .leading) {
+                    Text("Current Streak")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                    
+                    Text("\(appState.userProgress.streakDays) days")
+                        .font(.title2)
+                        .fontWeight(.bold)
+                        .foregroundColor(.orange)
+                }
+                
+                Spacer()
+                
+                VStack(alignment: .trailing) {
+                    Text("Best Streak")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                    
+                    Text("14 days")
+                        .font(.title2)
+                        .fontWeight(.bold)
+                        .foregroundColor(.green)
+                }
+            }
+            .padding()
+            .background(cardBackgroundColor)
+            .cornerRadius(8)
+        }
+    }
+    
+    private var cardBackgroundColor: Color {
+        #if canImport(UIKit)
+        return Color(UIColor.secondarySystemGroupedBackground)
+        #else
+        return Color(NSColor.controlBackgroundColor)
+        #endif
+    }
+}
+
+// MARK: - Main Progress Dashboard View (DEFINED THIRD - USES SECTIONS ABOVE)
+
 struct ProgressDashboardView: View {
     @EnvironmentObject var appState: AppState
-    @EnvironmentObject var dataSyncManager: DataSyncManager
-    
-    var chapters: [TutorialChapter] {
-        dataSyncManager.chapters
-    }
-    
-    var sessions: [LearningSession] {
-        dataSyncManager.sessions
-    }
-    
-    var overallProgress: Double {
-        guard !chapters.isEmpty else { return 0 }
-        let totalProgress = chapters.reduce(0) { $0 + $1.progress }
-        return totalProgress / Double(chapters.count)
-    }
-    
-    var completedSessions: Int {
-        sessions.filter { $0.isCompleted }.count
-    }
-    
-    var totalTimeSpent: TimeInterval {
-        sessions.reduce(0) { $0 + $1.timeSpent }
-    }
-    
-    var completedChapters: Int {
-        chapters.filter { $0.isCompleted }.count
-    }
+    @State private var selectedTimeRange: TimeRange = .week
+    @State private var showingDetailSheet = false
+    @State private var selectedChapter: ChapterInfo?
     
     var body: some View {
         ScrollView {
-            VStack(spacing: 20) {
-                // Header
-                VStack(spacing: 8) {
-                    Text("Progress Dashboard")
-                        .font(.largeTitle)
-                        .fontWeight(.bold)
-                    
-                    Text("Your CoreAudio Learning Journey")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                }
-                .padding(.bottom)
+            LazyVStack(spacing: 20) {
+                // Header Section
+                HeaderSection()
                 
-                // Overall Stats Cards
-                HStack(spacing: 20) {
-                    StatCard(
-                        title: "Overall Progress",
-                        value: "\(Int(overallProgress * 100))%",
-                        icon: "chart.line.uptrend.xyaxis",
-                        color: .blue
-                    )
-                    
-                    StatCard(
-                        title: "Completed Chapters",
-                        value: "\(completedChapters)/\(chapters.count)",
-                        icon: "book.closed.fill",
-                        color: .green
-                    )
-                    
-                    StatCard(
-                        title: "Completed Sessions",
-                        value: "\(completedSessions)/\(sessions.count)",
-                        icon: "checkmark.circle.fill",
-                        color: .orange
-                    )
-                    
-                    StatCard(
-                        title: "Time Invested",
-                        value: formatTime(totalTimeSpent),
-                        icon: "clock.fill",
-                        color: .purple
-                    )
-                }
+                // Progress Overview Cards
+                ProgressOverviewSection()
                 
-                // Current Streak and Goals
-                HStack(spacing: 20) {
-                    GroupBox {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Label("Current Streak", systemImage: "flame.fill")
-                                .font(.headline)
-                                .foregroundColor(.orange)
-                            
-                            HStack {
-                                Text("\(appState.currentStreak)")
-                                    .font(.system(size: 48, weight: .bold))
-                                Text("days")
-                                    .font(.title3)
-                                    .foregroundColor(.secondary)
-                            }
-                            
-                            Text("Keep up the great work!")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    
-                    GroupBox {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Label("Daily Goal", systemImage: "target")
-                                .font(.headline)
-                                .foregroundColor(.blue)
-                            
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack {
-                                    Text("\(appState.todayLearningMinutes)")
-                                        .font(.title2)
-                                        .fontWeight(.bold)
-                                    Text("/ \(appState.dailyGoalMinutes) min")
-                                        .font(.body)
-                                        .foregroundColor(.secondary)
-                                }
-                                
-                                ProgressView(value: Double(appState.todayLearningMinutes) / Double(appState.dailyGoalMinutes))
-                                    .tint(.blue)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
+                // Time Range Selector
+                TimeRangeSelector(selectedRange: $selectedTimeRange)
                 
-                // Chapter Progress Grid
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("Chapter Progress")
-                        .font(.title2)
-                        .fontWeight(.bold)
-                    
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 250))], spacing: 16) {
-                        ForEach(chapters.sorted(by: { $0.chapterNumber < $1.chapterNumber })) { chapter in
-                            ChapterProgressCard(chapter: chapter)
-                        }
-                    }
-                }
+                // Progress Chart
+                ProgressChartSection(timeRange: selectedTimeRange)
                 
-                // Recent Activity
-                if !sessions.isEmpty {
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text("Recent Activity")
-                            .font(.title2)
-                            .fontWeight(.bold)
-                        
-                        VStack(spacing: 8) {
-                            ForEach(recentSessions.prefix(5)) { session in
-                                RecentActivityRow(session: session)
-                            }
-                        }
-                        .padding()
-                        .background(Color(NSColor.controlBackgroundColor))
-                        .cornerRadius(12)
-                    }
-                }
+                // Chapter Progress
+                ChapterProgressSection(selectedChapter: $selectedChapter)
                 
-                // Language Proficiency
-                if let metrics = dataSyncManager.chapters.first {
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text("Language Proficiency")
-                            .font(.title2)
-                            .fontWeight(.bold)
-                        
-                        VStack(spacing: 12) {
-                            LanguageProficiencyRow(language: "C", proficiency: 0.3)
-                            LanguageProficiencyRow(language: "C++", proficiency: 0.2)
-                            LanguageProficiencyRow(language: "Objective-C", proficiency: 0.1)
-                            LanguageProficiencyRow(language: "Swift", proficiency: 0.4)
-                            LanguageProficiencyRow(language: "SwiftUI", proficiency: 0.5)
-                        }
-                        .padding()
-                        .background(Color(NSColor.controlBackgroundColor))
-                        .cornerRadius(12)
-                    }
-                }
+                // Achievements Section
+                AchievementsSection()
+                
+                // Study Streak Section
+                StudyStreakSection()
             }
             .padding()
         }
         .navigationTitle("Progress")
-    }
-    
-    private var recentSessions: [LearningSession] {
-        sessions.sorted {
-            ($0.completionDate ?? Date.distantPast) > ($1.completionDate ?? Date.distantPast)
-        }
-    }
-    
-    private func formatTime(_ interval: TimeInterval) -> String {
-        let hours = Int(interval) / 3600
-        let minutes = (Int(interval) % 3600) / 60
-        
-        if hours > 0 {
-            return "\(hours)h \(minutes)m"
-        } else {
-            return "\(minutes)m"
-        }
-    }
-}
-
-// MARK: - Stat Card Component
-struct StatCard: View {
-    let title: String
-    let value: String
-    let icon: String
-    let color: Color
-    
-    var body: some View {
-        GroupBox {
-            VStack(spacing: 12) {
-                Image(systemName: icon)
-                    .font(.title)
-                    .foregroundColor(color)
-                
-                VStack(spacing: 4) {
-                    Text(value)
-                        .font(.title2)
-                        .fontWeight(.bold)
-                    
-                    Text(title)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Export") {
+                    exportProgress()
                 }
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
         }
+        .sheet(item: $selectedChapter) { chapter in
+            ChapterDetailSheet(chapter: chapter)
+                .environmentObject(appState)
+        }
+    }
+    
+    private func exportProgress() {
+        // TODO: Implement progress export functionality
+        print("Exporting progress data...")
     }
 }
 
-// MARK: - Chapter Progress Card
-struct ChapterProgressCard: View {
-    let chapter: TutorialChapter
-    
-    var sessionsCompleted: Int {
-        chapter.sessions?.filter { $0.isCompleted }.count ?? 0
-    }
-    
-    var totalSessions: Int {
-        chapter.sessions?.count ?? 0
-    }
+// MARK: - Header Section
+
+struct HeaderSection: View {
+    @EnvironmentObject var appState: AppState
     
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading) {
-                    Text("Chapter \(chapter.chapterNumber)")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    
-                    Text(chapter.title)
-                        .font(.headline)
-                        .lineLimit(2)
-                }
-                
-                Spacer()
-                
-                if chapter.isCompleted {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundColor(.green)
-                }
-            }
+            Text("Your Learning Journey")
+                .font(.title2)
+                .fontWeight(.bold)
             
-            ProgressView(value: chapter.progress)
-                .progressViewStyle(.linear)
+            Text("Track your progress through the CoreAudio tutorial")
+                .font(.body)
+                .foregroundColor(.secondary)
             
             HStack {
-                Text("\(chapter.progressPercentage)%")
-                    .font(.caption)
+                Image(systemName: "calendar")
+                    .foregroundColor(.blue)
+                Text("Last activity: \(lastActivityText)")
+                    .font(.subheadline)
                     .foregroundColor(.secondary)
                 
                 Spacer()
                 
-                if totalSessions > 0 {
-                    Text("\(sessionsCompleted)/\(totalSessions) sessions")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
+                Image(systemName: "clock")
+                    .foregroundColor(.green)
+                Text(totalStudyTime)
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(cardBackgroundColor)
+        .cornerRadius(12)
+    }
+    
+    private var lastActivityText: String {
+        if let lastDate = appState.userProgress.lastStudyDate {
+            let formatter = RelativeDateTimeFormatter()
+            formatter.unitsStyle = .abbreviated
+            return formatter.localizedString(for: lastDate, relativeTo: Date())
+        } else {
+            return "Never"
+        }
+    }
+    
+    private var totalStudyTime: String {
+        let totalSeconds = Int(appState.userProgress.totalStudyTime)
+        let hours = totalSeconds / 3600
+        let minutes = (totalSeconds % 3600) / 60
+        
+        if hours > 0 {
+            return "\(hours)h \(minutes)m studied"
+        } else {
+            return "\(minutes)m studied"
+        }
+    }
+    
+    private var cardBackgroundColor: Color {
+        #if canImport(UIKit)
+        return Color(UIColor.secondarySystemGroupedBackground)
+        #else
+        return Color(NSColor.controlBackgroundColor)
+        #endif
+    }
+}
+
+// MARK: - Progress Overview Section
+
+struct ProgressOverviewSection: View {
+    @EnvironmentObject var appState: AppState
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Overview")
+                .font(.headline)
+            
+            LazyVGrid(columns: [
+                GridItem(.flexible()),
+                GridItem(.flexible()),
+                GridItem(.flexible())
+            ], spacing: 16) {
+                ProgressCard(
+                    title: "Chapters",
+                    value: "\(completedChapters)",
+                    total: "\(appState.chapters.count)",
+                    progress: Double(completedChapters) / Double(max(appState.chapters.count, 1)),
+                    color: .blue,
+                    icon: "book.fill"
+                )
+                
+                ProgressCard(
+                    title: "Sessions",
+                    value: "\(completedSessions)",
+                    total: "\(totalSessions)",
+                    progress: Double(completedSessions) / Double(max(totalSessions, 1)),
+                    color: .green,
+                    icon: "play.circle.fill"
+                )
+                
+                ProgressCard(
+                    title: "Items",
+                    value: "\(createdItems)",
+                    total: "∞",
+                    progress: min(Double(createdItems) / 10.0, 1.0),
+                    color: .orange,
+                    icon: "note.text"
+                )
+            }
+        }
+    }
+    
+    private var completedChapters: Int {
+        return appState.userProgress.completedChapters.count
+    }
+    
+    private var completedSessions: Int {
+        return appState.userProgress.completedSessions.count
+    }
+    
+    private var totalSessions: Int {
+        return appState.chapters.reduce(0) { $0 + $1.sessionCount }
+    }
+    
+    private var createdItems: Int {
+        return appState.favoriteItems.count + appState.recentItems.count
+    }
+}
+
+struct ProgressCard: View {
+    let title: String
+    let value: String
+    let total: String
+    let progress: Double
+    let color: Color
+    let icon: String
+    
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Image(systemName: icon)
+                    .foregroundColor(color)
+                
+                Spacer()
+                
+                Text("\(value)/\(total)")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.subheadline)
+                    .fontWeight(.medium)
+                
+                ProgressView(value: progress)
+                    .progressViewStyle(LinearProgressViewStyle(tint: color))
+                
+                Text("\(Int(progress * 100))% complete")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
             }
         }
         .padding()
-        .background(Color(NSColor.controlBackgroundColor))
+        .background(cardBackgroundColor)
         .cornerRadius(8)
+    }
+    
+    private var cardBackgroundColor: Color {
+        #if canImport(UIKit)
+        return Color(UIColor.secondarySystemGroupedBackground)
+        #else
+        return Color(NSColor.controlBackgroundColor)
+        #endif
     }
 }
 
-// MARK: - Recent Activity Row
-struct RecentActivityRow: View {
-    let session: LearningSession
+// MARK: - Time Range Selector
+
+enum TimeRange: String, CaseIterable {
+    case week = "Week"
+    case month = "Month"
+    case quarter = "Quarter"
+    case year = "Year"
+}
+
+struct TimeRangeSelector: View {
+    @Binding var selectedRange: TimeRange
     
     var body: some View {
-        HStack {
-            Image(systemName: session.isCompleted ? "checkmark.circle.fill" : "circle")
-                .foregroundColor(session.isCompleted ? .green : .gray)
+        Picker("Time Range", selection: $selectedRange) {
+            ForEach(TimeRange.allCases, id: \.self) { range in
+                Text(range.rawValue).tag(range)
+            }
+        }
+        .pickerStyle(.segmented)
+    }
+}
+
+// MARK: - Progress Chart Section
+
+struct ProgressChartSection: View {
+    let timeRange: TimeRange
+    @State private var chartData: [StudySession] = []
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Study Activity")
+                .font(.headline)
             
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Session \(session.sessionNumber): \(session.title)")
-                    .font(.subheadline)
+            if #available(iOS 16.0, macOS 13.0, *) {
+                Chart(chartData) { session in
+                    BarMark(
+                        x: .value("Date", session.date, unit: .day),
+                        y: .value("Minutes", session.minutes)
+                    )
+                    .foregroundStyle(.blue.gradient)
+                }
+                .frame(height: 200)
+                .chartYAxis {
+                    AxisMarks(position: .leading)
+                }
+                .chartXAxis {
+                    AxisMarks(values: .stride(by: .day)) { _ in
+                        AxisGridLine()
+                        AxisTick()
+                        AxisValueLabel(format: .dateTime.weekday(.abbreviated))
+                    }
+                }
+            } else {
+                // Fallback for older versions
+                VStack {
+                    Text("Study Activity Chart")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                    
+                    Text("Charts available in iOS 16+ / macOS 13+")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(chartData.prefix(7)) { session in
+                            HStack {
+                                Text(session.date.formatted(.dateTime.weekday(.abbreviated)))
+                                    .font(.caption)
+                                    .frame(width: 40, alignment: .leading)
+                                
+                                Rectangle()
+                                    .fill(.blue)
+                                    .frame(width: CGFloat(session.minutes) * 2, height: 8)
+                                
+                                Text("\(session.minutes)m")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                                
+                                Spacer()
+                            }
+                        }
+                    }
+                    .padding()
+                    .background(cardBackgroundColor)
+                    .cornerRadius(8)
+                }
+                .frame(height: 200)
+            }
+        }
+        .onAppear {
+            generateChartData()
+        }
+        .onChange(of: timeRange) { _, _ in
+            generateChartData()
+        }
+    }
+    
+    private func generateChartData() {
+        let calendar = Calendar.current
+        let now = Date()
+        var data: [StudySession] = []
+        
+        let dayCount: Int = switch timeRange {
+        case .week: 7
+        case .month: 30
+        case .quarter: 90
+        case .year: 365
+        }
+        
+        for i in 0..<min(dayCount, 30) {
+            if let date = calendar.date(byAdding: .day, value: -i, to: now) {
+                let studyTime = generateStudyTime(for: date)
+                data.append(StudySession(date: date, minutes: studyTime))
+            }
+        }
+        
+        chartData = data.reversed()
+    }
+    
+    private func generateStudyTime(for date: Date) -> Int {
+        let calendar = Calendar.current
+        let weekday = calendar.component(.weekday, from: date)
+        
+        let baseMinutes: Int = if weekday == 1 || weekday == 7 {
+            Int.random(in: 0...60)
+        } else {
+            Int.random(in: 20...90)
+        }
+        
+        return max(0, baseMinutes + Int.random(in: -20...20))
+    }
+    
+    private var cardBackgroundColor: Color {
+        #if canImport(UIKit)
+        return Color(UIColor.secondarySystemGroupedBackground)
+        #else
+        return Color(NSColor.controlBackgroundColor)
+        #endif
+    }
+}
+
+struct StudySession: Identifiable {
+    let id = UUID()
+    let date: Date
+    let minutes: Int
+}
+
+// MARK: - Chapter Progress Section
+
+struct ChapterProgressSection: View {
+    @EnvironmentObject var appState: AppState
+    @Binding var selectedChapter: ChapterInfo?
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Chapter Progress")
+                .font(.headline)
+            
+            ForEach(appState.chapters) { chapter in
+                ChapterProgressRow(chapter: chapter) {
+                    selectedChapter = chapter
+                }
+            }
+        }
+    }
+}
+
+struct ChapterProgressRow: View {
+    let chapter: ChapterInfo
+    let onTap: () -> Void
+    @EnvironmentObject var appState: AppState
+    
+    var body: some View {
+        Button(action: onTap) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Chapter \(chapter.number): \(chapter.title)")
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                        .foregroundColor(.primary)
+                    
+                    Text("\(completedSessions) of \(chapter.sessionCount) sessions")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    
+                    ProgressView(value: progress)
+                        .progressViewStyle(LinearProgressViewStyle(tint: chapter.difficulty.color))
+                }
                 
-                if let chapter = session.chapter {
-                    Text("Chapter \(chapter.chapterNumber)")
+                Spacer()
+                
+                VStack(alignment: .trailing) {
+                    Text("\(Int(progress * 100))%")
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                        .foregroundColor(chapter.difficulty.color)
+                    
+                    Image(systemName: "chevron.right")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
             }
-            
-            Spacer()
-            
-            if let completionDate = session.completionDate {
-                Text(completionDate, style: .relative)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
+            .padding()
+            .background(cardBackgroundColor)
+            .cornerRadius(8)
         }
-        .padding(.vertical, 4)
+        .buttonStyle(.plain)
+    }
+    
+    private var completedSessions: Int {
+        let sessionKey = "\(chapter.number)."
+        return appState.userProgress.completedSessions.filter {
+            $0.hasPrefix(sessionKey)
+        }.count
+    }
+    
+    private var progress: Double {
+        return Double(completedSessions) / Double(chapter.sessionCount)
+    }
+    
+    private var cardBackgroundColor: Color {
+        #if canImport(UIKit)
+        return Color(UIColor.secondarySystemGroupedBackground)
+        #else
+        return Color(NSColor.controlBackgroundColor)
+        #endif
     }
 }
 
-// MARK: - Language Proficiency Row
-struct LanguageProficiencyRow: View {
-    let language: String
-    let proficiency: Double
-    
-    var proficiencyLevel: String {
-        switch proficiency {
-        case 0..<0.2: return "Beginner"
-        case 0.2..<0.4: return "Elementary"
-        case 0.4..<0.6: return "Intermediate"
-        case 0.6..<0.8: return "Advanced"
-        case 0.8...1.0: return "Expert"
-        default: return "Unknown"
-        }
-    }
-    
-    var proficiencyColor: Color {
-        switch proficiency {
-        case 0..<0.2: return .red
-        case 0.2..<0.4: return .orange
-        case 0.4..<0.6: return .yellow
-        case 0.6..<0.8: return .green
-        case 0.8...1.0: return .blue
-        default: return .gray
-        }
-    }
-    
-    var body: some View {
-        HStack {
-            Text(language)
-                .font(.body)
-                .fontWeight(.medium)
-                .frame(width: 100, alignment: .leading)
-            
-            ProgressView(value: proficiency)
-                .progressViewStyle(.linear)
-                .tint(proficiencyColor)
-            
-            Text(proficiencyLevel)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .frame(width: 80, alignment: .trailing)
-        }
+// MARK: - Preview
+
+#Preview {
+    NavigationStack {
+        ProgressDashboardView()
+            .environmentObject(AppState())
     }
 }
